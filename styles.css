@@ -544,47 +544,32 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 .pub-log-link:hover { text-decoration: underline; }
 
-/* ------------- Чат подготовки задания (внизу страницы) ------------- */
+/* ------------- Чат подготовки задания (левая колонка) ------------- */
 
 .chat {
-    flex: 0 0 auto;
-    display: flex;
-    flex-direction: column;
-    height: 240px;
+    height: 100%;
     min-width: 0;
-    border-top: 1px solid var(--border);
-    background: var(--bg-card);
+    background: var(--bg);
+    border-right: 1px solid var(--border);
 }
 
-.chat.collapsed { height: 38px; }
-.chat.collapsed .chat-body { display: none; }
-
 .chat-head {
+    flex-shrink: 0;
     display: flex;
     align-items: center;
     gap: 0.5rem;
     min-width: 0;
-    padding: 0.32rem 0.7rem;
+    padding: 0.45rem 0.75rem;
     font-size: 0.8rem;
     color: var(--fg-muted);
     border-bottom: 1px solid var(--border);
 }
 
-.chat-toggle {
-    width: 22px; height: 22px;
-    display: inline-flex; align-items: center; justify-content: center;
-    border: 1px solid var(--border); border-radius: 6px;
-    background: transparent; color: var(--fg-muted);
-    cursor: pointer; font-size: 0.7rem; line-height: 1;
-}
-
-.chat-toggle:hover { color: var(--fg); border-color: var(--accent); }
-
 .chat-title { font-weight: 700; color: var(--fg); white-space: nowrap; }
 .chat-mode {
     flex: 0 1 auto;
     min-width: 0;
-    max-width: 46%;
+    max-width: 52%;
     overflow: hidden;
     text-overflow: ellipsis;
     white-space: nowrap;
@@ -598,7 +583,7 @@ body.resizing { cursor: col-resize; user-select: none; }
     display: flex;
     flex-direction: column;
     gap: 0.4rem;
-    padding: 0.5rem 0.7rem 0.6rem;
+    padding: 0.6rem 0.75rem 0.7rem;
 }
 
 .chat-log {
@@ -686,7 +671,6 @@ body.resizing { cursor: col-resize; user-select: none; }
 .chat-actions .btn { white-space: nowrap; }
 
 @media (max-width: 720px) {
-    .chat { height: 220px; }
     .chat-msg { max-width: 92%; }
 }
 
@@ -833,10 +817,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* ------------------------------- Адаптивность ------------------------------- */
 
 @media (max-width: 1100px) {
-    /* Ресайзер скрыт, поэтому строк ровно две: XML сверху, редактор снизу. */
-    .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+    /* Ресайзер скрыт: сверху чат, снизу редактор. */
+    .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(0, 42%) minmax(0, 1fr); }
     .resizer { display: none; }
-    .xml-pane { border-right: 0; border-bottom: 1px solid var(--border); }
+    .chat { border-right: 0; border-bottom: 1px solid var(--border); }
     .top-actions { width: 100%; }
 }
 @media (max-width: 760px) {
