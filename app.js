@@ -600,8 +600,19 @@
     }
 
     function chatReset(typeId) {
-        state.chat = loadChat(typeId);
+        state.chat = loadChat(typeId).map(sanitizeChatMessage);
         renderChat();
+    }
+
+    // В чате не показываем итоговый XML: старые сообщения с XML превращаем в пометку
+    function sanitizeChatMessage(message) {
+        if (!message || message.role !== 'assistant') return message;
+        if (!state.adapter || !extractXml(message.content, state.adapter.rootTag)) return message;
+        return {
+            role: 'note',
+            content: 'Модель прислала XML-заготовку. Нажмите «Получить XML» — XML будет собран и применён.',
+            at: message.at || Date.now(),
+        };
     }
 
     function chatPush(role, content) {
@@ -652,11 +663,22 @@
     function chatTalkMessages() {
         const adapter = state.adapter;
         const mode = state.prompts ? state.prompts.getActivePrompt() : null;
-        const system = 'Ты готовишь вместе с преподавателем задание для теста «' + adapter.label + '» ' +
-            '(XML с корнем <' + adapter.rootTag + '>). Сейчас идёт подготовка материала: обсуждай тему, ' +
-            'структуру и формулировки вопросов, задавай уточняющие вопросы. XML целиком пока не выводи — ' +
-            'он собирается отдельной командой «Получить XML». Режим работы: ' + (mode ? mode.name : '—') + '. ' +
-            'Отвечай по-русски, коротко и по делу.';
+        const promptText = state.prompts ? String(state.prompts.getPromptText() || '').trim() : '';
+
+        // Промпт режима — основа: чат отвечает с учётом выбранного режима
+        const system = [
+            'Ты — помощник преподавателя по подготовке тестовых заданий для теста «' + adapter.label +
+                '» (XML с корнем <' + adapter.rootTag + '>).',
+            promptText
+                ? 'Действующий режим: «' + (mode ? mode.name : '—') + '». Ниже его промпт — следуй его '
+                    + 'требованиям к структуре и оформлению задания.\n\n' + promptText
+                : '',
+            'Сейчас идёт подготовка материала: обсуждай тему, предлагай вопросы и формулировки по запросу '
+                + 'преподавателя, задавай уточняющие вопросы. XML целиком пока не выводи — он собирается '
+                + 'отдельной командой «Получить XML».',
+            'Отвечай по-русски, кратко и по делу.',
+        ].filter(Boolean).join('\n\n');
+
         return [{ role: 'system', content: system }].concat(chatApiMessages());
     }
 
@@ -675,7 +697,14 @@
         try {
             const reply = await dsRequest(chatTalkMessages(), 'DeepSeek отвечает');
             if (reply == null) { renderChat(); return; }
-            chatPush('assistant', reply);
+
+            // Итоговый XML в чате не показываем: если модель его прислала —
+            // пишем короткую пометку, а сам XML собирается кнопкой «Получить XML».
+            if (extractXml(reply, state.adapter.rootTag)) {
+                chatPush('note', 'Модель прислала XML-заготовку. Нажмите «Получить XML» — XML будет собран и применён.');
+            } else {
+                chatPush('assistant', reply);
+            }
             renderChat();
             setStatus('DeepSeek ответил в чат');
         } catch (e) {
@@ -684,8 +713,9 @@
         }
     }
 
-    const XML_REQUEST_HINT = 'Собери итоговый XML по всему диалогу выше и верни ТОЛЬКО XML ' +
-        '(без пояснений и без markdown-обёртки), полностью готовый к использованию.';
+    const XML_REQUEST_HINT = 'Собери итоговый XML по всему, что написал пользователь в диалоге выше, ' +
+        'строго по требованиям режима и верни ТОЛЬКО XML (без пояснений и без markdown-обёртки), ' +
+        'полностью готовый к использованию.';
 
     async function chatGetXml() {
         if (state.busy) {
@@ -783,8 +813,6 @@
     function setChatCollapsed(collapsed) {
         if (!els.chatPanel) return;
         els.chatPanel.classList.toggle('collapsed', !!collapsed);
-        if (els.chatToggle) els.chatToggle.textContent = collapsed ? '▸' : '▾';
-        try { localStorage.setItem('mtV3_chatCollapsed', collapsed ? '1' : '0'); } catch (e) { /* ignore */ }
     }
 
     /* --------------------------- Автоприменение XML ---------------------------
@@ -1327,7 +1355,7 @@
                 toast('Сохранение: ' + e.message, true);
             }
         });
-        els.btnCopyXml.addEventListener('click', () => copyText(els.xmlEditor.value));
+        if (els.btnCopyXml) els.btnCopyXml.addEventListener('click', () => copyText(els.xmlEditor.value));
         els.btnSample.addEventListener('click', loadSample);
         if (els.btnXmlSample) els.btnXmlSample.addEventListener('click', loadSample);
         if (els.btnXmlPaste) {
@@ -1365,10 +1393,6 @@
         }
         if (els.btnGetXml) els.btnGetXml.addEventListener('click', chatGetXml);
         if (els.chatClear) els.chatClear.addEventListener('click', chatClearAll);
-        if (els.chatToggle) els.chatToggle.addEventListener('click', () => {
-            setChatCollapsed(!els.chatPanel.classList.contains('collapsed'));
-        });
-        setChatCollapsed(localStorage.getItem('mtV3_chatCollapsed') === '1');
         els.btnAiCancel.addEventListener('click', () => {
             if (aiController) {
                 aiController.abort();
@@ -1508,7 +1532,7 @@
             'typeTabs', 'typeEditor', 'editorTitle', 'editorMeta',
             'xmlEditor', 'xmlState', 'issues', 'xmlEmpty', 'btnXmlSample', 'btnXmlPaste',
             'confirmModal', 'confirmTitle', 'confirmText', 'confirmOk',
-            'btnNew', 'btnOpen', 'btnLoadGist', 'btnSave', 'btnCopyXml',
+            'btnNew', 'btnOpen', 'btnLoadGist', 'btnSave',
             'btnPrompts', 'btnPublish', 'btnSettings', 'btnSample',
             'statusText', 'statusCounts', 'statusSave', 'statusPrompt', 'statusPublish',
             'autosaveToggle', 'toast', 'resizer',
@@ -1521,7 +1545,7 @@
             'gistModal', 'gistRef', 'btnGistLoad',
             'busyOverlay', 'busyText', 'busyTimer', 'btnAiCancel',
             'chatPanel', 'chatBody', 'chatLog', 'chatForm', 'chatInput', 'chatSend',
-            'chatClear', 'chatToggle', 'chatMode', 'btnGetXml',
+            'chatClear', 'chatMode', 'btnGetXml',
         ].forEach(name => { els[name] = id(name); });
     }
 

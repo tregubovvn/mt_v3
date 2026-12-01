@@ -18,7 +18,7 @@
         };
     </script>
     <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-    <link rel="stylesheet" href="styles.css?v=17">
+    <link rel="stylesheet" href="styles.css?v=18">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 </head>
 <body>
@@ -39,6 +39,7 @@
 
     <div class="top-actions">
         <button type="button" class="btn" id="btnNew" title="Новое задание выбранного типа">＋ Новое</button>
+        <button type="button" class="btn" id="btnSample" title="Загрузить пример XML для выбранного типа">Пример</button>
         <button type="button" class="btn" id="btnOpen" title="Открыть XML-файл с диска">📂 Открыть</button>
         <button type="button" class="btn" id="btnLoadGist" title="Загрузить XML из GitHub Gist">☁ Из Gist</button>
         <button type="button" class="btn btn-primary" id="btnSave" title="Сохранить XML в файл">💾 Сохранить</button>
@@ -48,19 +49,38 @@
 </header>
 
 <main class="workspace">
-    <section class="pane xml-pane">
-        <div class="pane-head">
-            <span class="pane-title">XML</span>
-            <span class="xml-state" id="xmlState">синхронизировано</span>
-            <button type="button" class="btn btn-sm" id="btnSample" title="Загрузить пример XML для выбранного типа">Пример</button>
-            <button type="button" class="btn btn-sm" id="btnCopyXml" title="Скопировать XML">📋 Копировать</button>
+    <!-- Слева — чат подготовки задания, справа — форма. XML не показываем: он собирается
+         и применяется автоматически (скрытое поле #xmlEditor остаётся хранилищем XML). -->
+    <section class="pane chat" id="chatPanel" aria-label="Чат подготовки задания">
+        <div class="chat-head">
+            <span class="chat-title">💬 Подготовка задания</span>
+            <span class="chat-mode" id="chatMode">режим: —</span>
+            <span class="chat-spacer"></span>
+            <button type="button" class="btn btn-sm" id="chatClear" title="Очистить переписку">Очистить</button>
         </div>
+        <div class="chat-body" id="chatBody">
+            <div class="chat-log" id="chatLog" aria-live="polite"></div>
+            <form class="chat-form" id="chatForm">
+                <textarea class="chat-input" id="chatInput" rows="2" spellcheck="false"
+                    placeholder="Опишите задание: тема, для кого, сколько вопросов, что нужно проверить…"></textarea>
+                <div class="chat-actions">
+                    <button type="submit" class="btn btn-sm" id="chatSend" title="Отправить сообщение (Enter)">Отправить</button>
+                    <button type="button" class="btn btn-sm btn-primary" id="btnGetXml"
+                        title="Собрать XML по переписке и сразу применить к редактору">Получить XML</button>
+                </div>
+            </form>
+        </div>
+    </section>
+
+    <div class="resizer" id="resizer" title="Перетащите, чтобы изменить ширину панелей"></div>
+
+    <!-- Скрытая панель XML: нужна только логике (сохранение, публикация, разбор) -->
+    <section class="pane xml-pane hidden" aria-hidden="true">
+        <span id="xmlState">синхронизировано</span>
         <div class="xml-wrap">
             <textarea id="xmlEditor" class="xml-editor" spellcheck="false" aria-label="XML задания"></textarea>
             <div class="xml-empty" id="xmlEmpty">
                 <p class="xml-empty-title">XML пока пуст</p>
-                <p class="xml-empty-text">Вставьте готовый XML в это поле, начните писать задание для DeepSeek
-                    или заполните форму справа — XML соберётся сам.</p>
                 <div class="xml-empty-actions">
                     <button type="button" class="btn btn-sm" id="btnXmlSample">Загрузить пример</button>
                     <button type="button" class="btn btn-sm" id="btnXmlPaste">Вставить из буфера</button>
@@ -69,8 +89,6 @@
         </div>
         <div class="issues" id="issues" aria-live="polite"></div>
     </section>
-
-    <div class="resizer" id="resizer" title="Перетащите, чтобы изменить ширину панелей"></div>
 
     <section class="pane editor-pane">
         <div class="pane-head">
@@ -93,29 +111,6 @@
         </div>
     </section>
 </main>
-
-<!-- ===== Чат подготовки задания ===== -->
-<section class="chat" id="chatPanel" aria-label="Чат подготовки задания">
-    <div class="chat-head">
-        <button type="button" class="chat-toggle" id="chatToggle" title="Свернуть или развернуть чат">▾</button>
-        <span class="chat-title">💬 Подготовка задания</span>
-        <span class="chat-mode" id="chatMode">режим: —</span>
-        <span class="chat-spacer"></span>
-        <button type="button" class="btn btn-sm" id="chatClear" title="Очистить переписку">Очистить</button>
-    </div>
-    <div class="chat-body" id="chatBody">
-        <div class="chat-log" id="chatLog" aria-live="polite"></div>
-        <form class="chat-form" id="chatForm">
-            <textarea class="chat-input" id="chatInput" rows="2" spellcheck="false"
-                placeholder="Опишите задание: тема, для кого, сколько вопросов, что нужно проверить…"></textarea>
-            <div class="chat-actions">
-                <button type="submit" class="btn btn-sm" id="chatSend" title="Отправить сообщение (Enter)">Отправить</button>
-                <button type="button" class="btn btn-sm btn-primary" id="btnGetXml"
-                    title="Собрать XML по переписке и сразу применить к редактору">Получить XML</button>
-            </div>
-        </form>
-    </div>
-</section>
 
 <footer class="statusbar">
     <span class="status-item" id="statusText">Готово</span>
@@ -282,6 +277,6 @@
 <script src="editors/mt.js?v=10"></script>
 <script src="editors/ft.js?v=10"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=20"></script>
 </body>
 </html>
