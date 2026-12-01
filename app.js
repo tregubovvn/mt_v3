@@ -46,6 +46,7 @@
         flags: { checkmode: false, headershow: false, crushmode: false, randommode: false },
         lastPublish: null,
         preview: { on: false, index: 0, showAnswers: false },
+        chat: [],                    // переписка чата подготовки задания
     };
 
     /* ------------------------------ Настройки ------------------------------ */
@@ -186,7 +187,7 @@
         updateSaveInfo();
         updatePublishInfo();
         updatePromptLabel();
-        els.btnApply.disabled = true;
+        chatReset(typeId);
         els.xmlState.textContent = 'синхронизировано';
         localStorage.setItem(LS.type, typeId);
         setStatus('Готово: ' + adapter.label);
@@ -209,6 +210,7 @@
     function updatePromptLabel() {
         const prompt = state.prompts && state.prompts.getActivePrompt();
         els.statusPrompt.textContent = 'Режим: ' + (prompt ? prompt.name : '—');
+        if (els.chatMode) els.chatMode.textContent = 'режим: ' + (prompt ? prompt.name : '—');
         updateHeader();
     }
 
@@ -293,7 +295,6 @@
         if (model && model.meta) saveMeta(model.meta);
         state.dirty = true;
         state.xmlDirty = false;
-        els.btnApply.disabled = true;
         els.xmlState.textContent = 'синхронизировано';
         updateHeader();
         updateCounts();
@@ -301,14 +302,18 @@
         if (state.preview.on) renderPreview();
     }
 
-    function applyXml() {
+    // Разобрать XML из окна и применить к редактору формы.
+    // opts.silent — без всплывающих тостов (автоприменение при ручной правке XML).
+    function applyXml(opts) {
+        const silent = !!(opts && opts.silent);
         if (!state.adapter) return;
         const text = els.xmlEditor.value;
         let model;
         try {
             model = state.adapter.parse(text);
         } catch (e) {
-            toast('Ошибка разбора XML: ' + e.message, true);
+            if (silent) els.xmlState.textContent = 'не разобрано: ' + e.message;
+            else toast('Ошибка разбора XML: ' + e.message, true);
             setStatus('XML не применён: ' + e.message, true);
             return false;
         }
@@ -318,12 +323,11 @@
         state.files.setContent(text);
         state.dirty = true;
         state.xmlDirty = false;
-        els.btnApply.disabled = true;
         els.xmlState.textContent = 'применено';
         updateHeader();
         updateCounts();
         refreshIssues();
-        toast('XML применён к редактору');
+        if (!silent) toast('XML применён к редактору');
         if (state.preview.on) renderPreview();
         return true;
     }
@@ -516,34 +520,22 @@
         return '';
     }
 
-    async function askDeepSeek(overrideXml) {
+    // Один сетевой запрос к DeepSeek: messages — массив сообщений в формате API.
+    // Возвращает текст ответа модели; ошибки — исключением.
+    async function dsRequest(messages, busyText) {
         if (state.busy) {
             toast('Запрос к DeepSeek уже выполняется — дождитесь ответа или нажмите «Отменить»');
-            return;
+            return null;
         }
         const token = (state.settings.ds || '').trim();
         if (!token) {
             openModal('settingsModal');
-            toast('Сначала укажите DeepSeek Token в настройках', true);
-            return;
+            throw new Error('не задан DeepSeek Token (⚙ Настройки)');
         }
-        const prompt = state.prompts ? state.prompts.getPromptText() : '';
-        if (!prompt.trim()) {
-            const active = state.prompts ? state.prompts.getActivePrompt() : null;
-            toast('У режима «' + (active ? active.name : '—') + '» пустой промпт — выберите другой в «Режимах» или заполните текст', true);
-            return;
+        if (!Array.isArray(messages) || !messages.length) {
+            throw new Error('пустой запрос');
         }
-        const xml = (typeof overrideXml === 'string' && overrideXml.trim() ? overrideXml : els.xmlEditor.value).trim();
-        if (!xml) {
-            toast('XML пуст', true);
-            return;
-        }
-
-        const requestText = prompt + '\n\nXML-ЗАДАНИЕ:\n' + xml;
-
-        dsLastExtracted = '';
-        els.dsApplyBtn.hidden = true;
-        setBusy(true, 'Отправка запроса в DeepSeek');
+        setBusy(true, busyText || 'Запрос к DeepSeek');
         aiController = new AbortController();
         try {
             const response = await fetch('https://api.deepseek.com/chat/completions', {
@@ -553,7 +545,7 @@
                 body: JSON.stringify({
                     model: 'deepseek-chat',
                     stream: false,
-                    messages: [{ role: 'user', content: requestText }],
+                    messages: messages,
                 }),
             });
             let data = null;
@@ -564,28 +556,10 @@
             const reply = data && data.choices && data.choices[0] && data.choices[0].message
                 ? data.choices[0].message.content : '';
             if (!reply) throw new Error('пустой ответ модели');
-            // Ответ заменяет содержимое XML-окна: одно окно, никаких доп. полей.
-            dsLastExtracted = extractXml(reply, state.adapter.rootTag);
-            els.xmlEditor.value = reply;
-            els.dsApplyBtn.hidden = !dsLastExtracted;
-            if (dsLastExtracted) {
-                toast('DeepSeek вернул XML — нажмите «Применить к редактору»');
-                setStatus('DeepSeek вернул XML — проверьте и примените');
-            } else {
-                const preview = String(reply).replace(/\s+/g, ' ').trim();
-                const short = preview.length > 140 ? preview.slice(0, 140) + '…' : preview;
-                toast('В ответе нет <' + state.adapter.rootTag + '> — начало: «' + short +
-                    '». Отредактируйте ответ в XML-окне и нажмите ✨ DeepSeek ещё раз', true);
-                setStatus('DeepSeek вернул не XML — ответ в XML-окне');
-            }
+            return reply;
         } catch (e) {
-            if (e && e.name === 'AbortError') {
-                toast('Запрос к DeepSeek отменён');
-                setStatus('DeepSeek: запрос отменён');
-            } else {
-                toast('DeepSeek: ' + e.message, true);
-                setStatus('DeepSeek: ' + e.message, true);
-            }
+            if (e && e.name === 'AbortError') throw new Error('запрос отменён');
+            throw e;
         } finally {
             aiController = null;
             setBusy(false);
@@ -593,14 +567,274 @@
     }
 
     let aiController = null;
-    let dsLastExtracted = '';
 
-    // Применить XML из ответа DeepSeek к редактору формы.
-    function applyDsExtracted() {
-        if (!dsLastExtracted) return;
-        els.xmlEditor.value = dsLastExtracted;
-        els.dsApplyBtn.hidden = true;
-        applyXml();
+    /* --------------------------- Чат подготовки задания ---------------------------
+       Преподаватель пишет в нижнем окне, что нужно проверить, уточняет детали в
+       несколько сообщений, а затем нажимает «Получить XML» — XML собирается по
+       всей переписке и сразу применяется к редактору (отдельной кнопки
+       «Применить» для ответа модели больше нет). */
+
+    const CHAT_LIMIT = 80;   // сколько сообщений храним на один тип задания
+
+    function chatStorageKey(typeId) {
+        return 'mtV3_chat_' + typeId;
+    }
+
+    function loadChat(typeId) {
+        try {
+            const list = JSON.parse(localStorage.getItem(chatStorageKey(typeId)) || '[]');
+            if (!Array.isArray(list)) return [];
+            return list
+                .filter(m => m && typeof m.content === 'string' && m.content.trim() &&
+                    (m.role === 'user' || m.role === 'assistant' || m.role === 'note'))
+                .slice(-CHAT_LIMIT);
+        } catch (e) {
+            return [];
+        }
+    }
+
+    function saveChat() {
+        try {
+            localStorage.setItem(chatStorageKey(state.typeId), JSON.stringify(state.chat.slice(-CHAT_LIMIT)));
+        } catch (e) { /* localStorage может быть недоступен */ }
+    }
+
+    function chatReset(typeId) {
+        state.chat = loadChat(typeId).map(sanitizeChatMessage);
+        renderChat();
+    }
+
+    // В чате не показываем итоговый XML: старые сообщения с XML превращаем в пометку
+    function sanitizeChatMessage(message) {
+        if (!message || message.role !== 'assistant') return message;
+        if (!state.adapter || !extractXml(message.content, state.adapter.rootTag)) return message;
+        return {
+            role: 'note',
+            content: 'Модель прислала XML-заготовку. Нажмите «Получить XML» — XML будет собран и применён.',
+            at: message.at || Date.now(),
+        };
+    }
+
+    function chatPush(role, content) {
+        const text = String(content || '').trim();
+        if (!text) return;
+        state.chat.push({ role: role, content: text, at: Date.now() });
+        if (state.chat.length > CHAT_LIMIT) state.chat = state.chat.slice(-CHAT_LIMIT);
+        saveChat();
+    }
+
+    // Сообщения для API: служебные пометки («XML применён») модели не отправляем
+    function chatApiMessages() {
+        return state.chat
+            .filter(m => m.role === 'user' || m.role === 'assistant')
+            .map(m => ({ role: m.role, content: m.content }));
+    }
+
+    function chatBubble(role, content) {
+        const bubble = document.createElement('div');
+        bubble.className = 'chat-msg ' + role;
+        bubble.textContent = content;
+        return bubble;
+    }
+
+    function renderChat(extra) {
+        if (!els.chatLog) return;
+        els.chatLog.innerHTML = '';
+
+        if (!state.chat.length) {
+            const hint = document.createElement('div');
+            hint.className = 'chat-msg system-note';
+            hint.textContent = 'Опишите задание: тема, для кого, сколько вопросов и что проверить. ' +
+                'Можно уточнять в несколько сообщений — когда материал готов, нажмите «Получить XML»: ' +
+                'XML соберётся по переписке и сразу применится к редактору.';
+            els.chatLog.appendChild(hint);
+        }
+
+        state.chat.forEach(m => els.chatLog.appendChild(chatBubble(m.role, m.content)));
+
+        if (extra && extra.text) {
+            const bubble = chatBubble(extra.kind === 'error' ? 'system-note error' : 'typing', extra.text);
+            els.chatLog.appendChild(bubble);
+        }
+
+        els.chatLog.scrollTop = els.chatLog.scrollHeight;
+    }
+
+    function chatTalkMessages() {
+        const adapter = state.adapter;
+        const mode = state.prompts ? state.prompts.getActivePrompt() : null;
+        const promptText = state.prompts ? String(state.prompts.getPromptText() || '').trim() : '';
+
+        // Промпт режима — основа: чат отвечает с учётом выбранного режима
+        const system = [
+            'Ты — помощник преподавателя по подготовке тестовых заданий для теста «' + adapter.label +
+                '» (XML с корнем <' + adapter.rootTag + '>).',
+            promptText
+                ? 'Действующий режим: «' + (mode ? mode.name : '—') + '». Ниже его промпт — следуй его '
+                    + 'требованиям к структуре и оформлению задания.\n\n' + promptText
+                : '',
+            'Сейчас идёт подготовка материала: обсуждай тему, предлагай вопросы и формулировки по запросу '
+                + 'преподавателя, задавай уточняющие вопросы. XML целиком пока не выводи — он собирается '
+                + 'отдельной командой «Получить XML».',
+            'Отвечай по-русски, кратко и по делу.',
+        ].filter(Boolean).join('\n\n');
+
+        return [{ role: 'system', content: system }].concat(chatApiMessages());
+    }
+
+    async function chatSendMessage() {
+        if (state.busy) {
+            toast('Запрос уже выполняется — дождитесь ответа или нажмите «Отменить»');
+            return;
+        }
+        const text = els.chatInput.value.trim();
+        if (!text) { els.chatInput.focus(); return; }
+
+        chatPush('user', text);
+        els.chatInput.value = '';
+        renderChat({ text: 'Думает…', kind: 'typing' });
+
+        try {
+            const reply = await dsRequest(chatTalkMessages(), 'DeepSeek отвечает');
+            if (reply == null) { renderChat(); return; }
+
+            // Итоговый XML в чате не показываем: если модель его прислала —
+            // пишем короткую пометку, а сам XML собирается кнопкой «Получить XML».
+            if (extractXml(reply, state.adapter.rootTag)) {
+                chatPush('note', 'Модель прислала XML-заготовку. Нажмите «Получить XML» — XML будет собран и применён.');
+            } else {
+                chatPush('assistant', reply);
+            }
+            renderChat();
+            setStatus('DeepSeek ответил в чат');
+        } catch (e) {
+            renderChat({ text: '⚠ ' + e.message, kind: 'error' });
+            toast('DeepSeek: ' + e.message, true);
+        }
+    }
+
+    const XML_REQUEST_HINT = 'Собери итоговый XML по всему, что написал пользователь в диалоге выше, ' +
+        'строго по требованиям режима и верни ТОЛЬКО XML (без пояснений и без markdown-обёртки), ' +
+        'полностью готовый к использованию.';
+
+    async function chatGetXml() {
+        if (state.busy) {
+            toast('Запрос уже выполняется — дождитесь ответа или нажмите «Отменить»');
+            return;
+        }
+
+        const adapter = state.adapter;
+        const prompt = state.prompts ? state.prompts.getPromptText() : '';
+        if (!prompt.trim()) {
+            const active = state.prompts ? state.prompts.getActivePrompt() : null;
+            toast('У режима «' + (active ? active.name : '—') + '» пустой промпт — выберите другой в «Режимах»', true);
+            return;
+        }
+
+        // Основа: переписка чата; если она пуста — текущий XML редактора
+        let messages;
+        if (state.chat.some(m => m.role === 'user')) {
+            messages = [{ role: 'system', content: prompt }]
+                .concat(chatApiMessages())
+                .concat([{ role: 'user', content: XML_REQUEST_HINT }]);
+        } else {
+            const xml = els.xmlEditor.value.trim();
+            if (!xml) {
+                toast('Сначала опишите задание в чате', true);
+                els.chatInput.focus();
+                return;
+            }
+            messages = [{
+                role: 'user',
+                content: prompt + '\n\nXML-ЗАДАНИЕ:\n' + xml + '\n\n' + XML_REQUEST_HINT,
+            }];
+        }
+
+        renderChat({ text: 'Готовлю XML…', kind: 'typing' });
+
+        let reply = '';
+        let xml = '';
+        try {
+            reply = await dsRequest(messages, 'DeepSeek готовит XML');
+            if (reply == null) { renderChat(); return; }
+            xml = extractXml(reply, adapter.rootTag);
+
+            if (!xml) {
+                // Одна повторная попытка — с прямым требованием вернуть только XML
+                messages.push({ role: 'assistant', content: reply });
+                messages.push({
+                    role: 'user',
+                    content: 'Ты не вернул XML. Верни ТОЛЬКО XML с корнем <' + adapter.rootTag +
+                        '> без пояснений и без markdown.',
+                });
+                reply = await dsRequest(messages, 'DeepSeek готовит XML (повтор)');
+                if (reply == null) { renderChat(); return; }
+                xml = extractXml(reply, adapter.rootTag);
+            }
+        } catch (e) {
+            renderChat({ text: '⚠ ' + e.message, kind: 'error' });
+            toast('DeepSeek: ' + e.message, true);
+            return;
+        }
+
+        if (!xml) {
+            const preview = String(reply).replace(/\s+/g, ' ').trim().slice(0, 160);
+            renderChat({ text: '⚠ В ответе нет XML: «' + preview + '…». Попробуйте уточнить задание и нажать ещё раз.', kind: 'error' });
+            toast('DeepSeek не вернул XML — уточните задание', true);
+            return;
+        }
+
+        // Главное: XML сразу применяется к редактору, без кнопки «Применить»
+        els.xmlEditor.value = xml;
+        syncXmlEmpty();
+        const ok = applyXml();
+
+        chatPush('note', ok
+            ? '✅ XML собран и применён к редактору — проверьте задание и при необходимости поправьте его вручную.'
+            : '⚠ XML получен, но не разобрался. Текст остался в окне XML — поправьте и нажмите «Применить ▶».');
+        renderChat();
+        setStatus(ok ? 'XML получен и применён' : 'XML получен, но не разобран', !ok);
+    }
+
+    function chatClearAll() {
+        if (!state.chat.length) {
+            toast('Чат уже пуст');
+            return;
+        }
+        confirmDialog('Очистить переписку в чате?', { okLabel: 'Очистить' }).then(ok => {
+            if (!ok) return;
+            state.chat = [];
+            saveChat();
+            renderChat();
+            toast('Чат очищен');
+        });
+    }
+
+    function setChatCollapsed(collapsed) {
+        if (!els.chatPanel) return;
+        els.chatPanel.classList.toggle('collapsed', !!collapsed);
+    }
+
+    /* --------------------------- Автоприменение XML ---------------------------
+       Кнопки «Применить» больше нет: XML, набранный вручную в окне, сам
+       применяется к редактору через секунду после последнего нажатия. */
+
+    let autoApplyTimer = null;
+
+    function cancelAutoApply() {
+        if (autoApplyTimer) {
+            clearTimeout(autoApplyTimer);
+            autoApplyTimer = null;
+        }
+    }
+
+    function scheduleAutoApply() {
+        cancelAutoApply();
+        autoApplyTimer = setTimeout(() => {
+            autoApplyTimer = null;
+            if (!els.xmlEditor.value.trim()) return;
+            applyXml({ silent: true });
+        }, 900);
     }
 
     let busyTimer = null;
@@ -959,7 +1193,6 @@
             state.dirty = false;
             state.xmlDirty = false;
             setXml(content, true);
-            els.btnApply.disabled = true;
             els.xmlState.textContent = 'загружено';
             updateHeader();
             updateCounts();
@@ -1027,7 +1260,6 @@
         state.xmlDirty = false;
         setXml('', true);
         state.files.setContent('', { silent: true });
-        els.btnApply.disabled = true;
         els.xmlState.textContent = 'синхронизировано';
         updateHeader();
         updateCounts();
@@ -1055,7 +1287,6 @@
         state.files.setContent(xml);
         state.dirty = true;
         state.xmlDirty = false;
-        els.btnApply.disabled = true;
         els.xmlState.textContent = 'синхронизировано';
         updateHeader();
         updateCounts();
@@ -1124,7 +1355,7 @@
                 toast('Сохранение: ' + e.message, true);
             }
         });
-        els.btnCopyXml.addEventListener('click', () => copyText(els.xmlEditor.value));
+        if (els.btnCopyXml) els.btnCopyXml.addEventListener('click', () => copyText(els.xmlEditor.value));
         els.btnSample.addEventListener('click', loadSample);
         if (els.btnXmlSample) els.btnXmlSample.addEventListener('click', loadSample);
         if (els.btnXmlPaste) {
@@ -1142,10 +1373,26 @@
                 }
             });
         }
-        els.btnApply.addEventListener('click', applyXml);
         els.btnPrompts.addEventListener('click', () => state.prompts.openDialog());
-        els.btnAi.addEventListener('click', () => askDeepSeek());
-        els.dsApplyBtn.addEventListener('click', applyDsExtracted);
+
+        // Чат подготовки задания
+        if (els.chatForm) {
+            els.chatForm.addEventListener('submit', event => {
+                event.preventDefault();
+                chatSendMessage();
+            });
+        }
+        if (els.chatInput) {
+            els.chatInput.addEventListener('keydown', event => {
+                if (event.key !== 'Enter') return;
+                if (event.shiftKey) return;              // Shift+Enter — перенос строки
+                event.preventDefault();
+                if (event.ctrlKey || event.metaKey) chatGetXml();   // Ctrl+Enter — сразу XML
+                else chatSendMessage();
+            });
+        }
+        if (els.btnGetXml) els.btnGetXml.addEventListener('click', chatGetXml);
+        if (els.chatClear) els.chatClear.addEventListener('click', chatClearAll);
         els.btnAiCancel.addEventListener('click', () => {
             if (aiController) {
                 aiController.abort();
@@ -1172,14 +1419,15 @@
         els.xmlEditor.addEventListener('input', () => {
             state.xmlDirty = true;
             state.dirty = true;
-            els.btnApply.disabled = false;
-            els.xmlState.textContent = 'XML изменён — нажмите «Применить»';
+            els.xmlState.textContent = 'XML изменён — применяю…';
             state.files.setContent(els.xmlEditor.value);
             syncXmlEmpty();
+            scheduleAutoApply();
         });
         els.xmlEditor.addEventListener('keydown', event => {
             if ((event.ctrlKey || event.metaKey) && event.key === 'Enter') {
                 event.preventDefault();
+                cancelAutoApply();
                 applyXml();
             }
         });
@@ -1282,10 +1530,10 @@
     function cacheElements() {
         [
             'typeTabs', 'typeEditor', 'editorTitle', 'editorMeta',
-            'xmlEditor', 'btnApply', 'xmlState', 'issues', 'xmlEmpty', 'btnXmlSample', 'btnXmlPaste',
+            'xmlEditor', 'xmlState', 'issues', 'xmlEmpty', 'btnXmlSample', 'btnXmlPaste',
             'confirmModal', 'confirmTitle', 'confirmText', 'confirmOk',
-            'btnNew', 'btnOpen', 'btnLoadGist', 'btnSave', 'btnCopyXml',
-            'btnPrompts', 'btnAi', 'btnPublish', 'btnSettings', 'btnSample',
+            'btnNew', 'btnOpen', 'btnLoadGist', 'btnSave',
+            'btnPrompts', 'btnPublish', 'btnSettings', 'btnSample',
             'statusText', 'statusCounts', 'statusSave', 'statusPrompt', 'statusPublish',
             'autosaveToggle', 'toast', 'resizer',
             'settingsModal', 'setGh', 'setGv', 'setServer', 'setDs', 'setEndpoint', 'setFolder',
@@ -1296,7 +1544,8 @@
             'flCheck', 'flHeader', 'flCrush', 'flRandom',
             'gistModal', 'gistRef', 'btnGistLoad',
             'busyOverlay', 'busyText', 'busyTimer', 'btnAiCancel',
-            'dsApplyBtn',
+            'chatPanel', 'chatBody', 'chatLog', 'chatForm', 'chatInput', 'chatSend',
+            'chatClear', 'chatMode', 'btnGetXml',
         ].forEach(name => { els[name] = id(name); });
     }
 

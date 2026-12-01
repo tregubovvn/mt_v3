@@ -544,6 +544,136 @@ body.resizing { cursor: col-resize; user-select: none; }
 }
 .pub-log-link:hover { text-decoration: underline; }
 
+/* ------------- Чат подготовки задания (левая колонка) ------------- */
+
+.chat {
+    height: 100%;
+    min-width: 0;
+    background: var(--bg);
+    border-right: 1px solid var(--border);
+}
+
+.chat-head {
+    flex-shrink: 0;
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    min-width: 0;
+    padding: 0.45rem 0.75rem;
+    font-size: 0.8rem;
+    color: var(--fg-muted);
+    border-bottom: 1px solid var(--border);
+}
+
+.chat-title { font-weight: 700; color: var(--fg); white-space: nowrap; }
+.chat-mode {
+    flex: 0 1 auto;
+    min-width: 0;
+    max-width: 52%;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    font-size: 0.74rem;
+}
+.chat-spacer { flex: 1 1 auto; min-width: 0.5rem; }
+
+.chat-body {
+    flex: 1;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding: 0.6rem 0.75rem 0.7rem;
+}
+
+.chat-log {
+    flex: 1;
+    min-height: 0;
+    overflow-y: auto;
+    display: flex;
+    flex-direction: column;
+    gap: 0.4rem;
+    padding-right: 0.2rem;
+}
+
+.chat-msg {
+    max-width: 78%;
+    padding: 0.45rem 0.65rem;
+    border-radius: 10px;
+    font-size: 0.84rem;
+    line-height: 1.45;
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
+
+.chat-msg.user {
+    align-self: flex-end;
+    background: rgba(56, 189, 248, .14);
+    border: 1px solid rgba(56, 189, 248, .38);
+    color: var(--fg);
+}
+
+.chat-msg.assistant {
+    align-self: flex-start;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--fg);
+}
+
+.chat-msg.note,
+.chat-msg.system-note {
+    align-self: stretch;
+    max-width: none;
+    padding: 0.35rem 0.6rem;
+    border: 1px dashed var(--border);
+    border-radius: 8px;
+    background: transparent;
+    color: var(--fg-muted);
+    font-size: 0.78rem;
+}
+
+.chat-msg.error { border-color: rgba(248, 113, 113, .5); color: #fca5a5; }
+
+.chat-msg.typing { align-self: flex-start; color: var(--fg-muted); font-style: italic; border-style: dashed; }
+
+.chat-form {
+    display: flex;
+    gap: 0.5rem;
+    align-items: stretch;
+}
+
+.chat-input {
+    flex: 1;
+    min-width: 0;
+    min-height: 46px;
+    max-height: 120px;
+    resize: none;
+    padding: 0.5rem 0.65rem;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    background: var(--bg);
+    color: var(--fg);
+    font: inherit;
+    font-size: 0.86rem;
+    line-height: 1.4;
+    outline: none;
+}
+
+.chat-input:focus { border-color: var(--accent); box-shadow: 0 0 0 3px rgba(56, 189, 248, .12); }
+
+.chat-actions {
+    display: flex;
+    flex-direction: column;
+    gap: 0.35rem;
+    justify-content: center;
+}
+
+.chat-actions .btn { white-space: nowrap; }
+
+@media (max-width: 720px) {
+    .chat-msg { max-width: 92%; }
+}
+
 /* --------------------------------- Тост --------------------------------- */
 
 .toast {
@@ -687,10 +817,10 @@ body.resizing { cursor: col-resize; user-select: none; }
 /* ------------------------------- Адаптивность ------------------------------- */
 
 @media (max-width: 1100px) {
-    /* Ресайзер скрыт, поэтому строк ровно две: XML сверху, редактор снизу. */
-    .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(0, 40%) minmax(0, 1fr); }
+    /* Ресайзер скрыт: сверху чат, снизу редактор. */
+    .workspace { grid-template-columns: 1fr; grid-template-rows: minmax(0, 42%) minmax(0, 1fr); }
     .resizer { display: none; }
-    .xml-pane { border-right: 0; border-bottom: 1px solid var(--border); }
+    .chat { border-right: 0; border-bottom: 1px solid var(--border); }
     .top-actions { width: 100%; }
 }
 @media (max-width: 760px) {
