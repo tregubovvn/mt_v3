@@ -18,7 +18,7 @@
         };
     </script>
     <script src="https://cdn.jsdelivr.net/npm/mathjax@3/es5/tex-chtml.js"></script>
-    <link rel="stylesheet" href="styles.css?v=18">
+    <link rel="stylesheet" href="styles.css?v=20">
     <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.css">
 </head>
 <body>
@@ -60,8 +60,18 @@
         </div>
         <div class="chat-body" id="chatBody">
             <div class="chat-log" id="chatLog" aria-live="polite"></div>
+
+            <!-- Текст, на основе которого собран последний XML (только чтение) -->
+            <details class="chat-source" id="chatSource" open hidden>
+                <summary>Текст для последнего XML <span class="chat-source-date" id="chatSourceDate"></span></summary>
+                <div class="chat-source-body" id="chatSourceBody"></div>
+                <div class="chat-source-actions">
+                    <button type="button" class="btn btn-sm" id="chatSourceCopy">📋 Копировать текст</button>
+                </div>
+            </details>
+
             <form class="chat-form" id="chatForm">
-                <textarea class="chat-input" id="chatInput" rows="2" spellcheck="false"
+                <textarea class="chat-input" id="chatInput" rows="5" spellcheck="false"
                     placeholder="Опишите задание: тема, для кого, сколько вопросов, что нужно проверить…"></textarea>
                 <div class="chat-actions">
                     <button type="submit" class="btn btn-sm" id="chatSend" title="Отправить сообщение (Enter)">Отправить</button>
@@ -277,6 +287,6 @@
 <script src="editors/mt.js?v=10"></script>
 <script src="editors/ft.js?v=10"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.9/dist/katex.min.js"></script>
-<script src="app.js?v=20"></script>
+<script src="app.js?v=22"></script>
 </body>
 </html>

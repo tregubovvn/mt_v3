@@ -602,6 +602,7 @@
     function chatReset(typeId) {
         state.chat = loadChat(typeId).map(sanitizeChatMessage);
         renderChat();
+        chatRenderSource();
     }
 
     // В чате не показываем итоговый XML: старые сообщения с XML превращаем в пометку
@@ -752,6 +753,8 @@
 
         renderChat({ text: 'Готовлю XML…', kind: 'typing' });
 
+        const sourceText = chatBuildSourceText();   // текст, по которому собираем XML
+
         let reply = '';
         let xml = '';
         try {
@@ -792,6 +795,7 @@
         chatPush('note', ok
             ? '✅ XML собран и применён к редактору — проверьте задание и при необходимости поправьте его вручную.'
             : '⚠ XML получен, но не разобрался. Текст остался в окне XML — поправьте и нажмите «Применить ▶».');
+        chatSetSource(sourceText);
         renderChat();
         setStatus(ok ? 'XML получен и применён' : 'XML получен, но не разобран', !ok);
     }
@@ -808,6 +812,45 @@
             renderChat();
             toast('Чат очищен');
         });
+    }
+
+    /* ---------------- Текст, по которому собран последний XML ---------------- */
+
+    function chatSourceKey(typeId) {
+        return 'mtV3_lastSource_' + typeId;
+    }
+
+    // Текст для модели: сообщения пользователя (именно они — задание)
+    function chatBuildSourceText() {
+        const userMessages = state.chat.filter(m => m.role === 'user').map(m => m.content);
+        if (!userMessages.length) return 'XML собран по текущему заданию в форме (чат был пуст).';
+        return userMessages.map((text, i) => (i + 1) + '. ' + text).join('\n\n');
+    }
+
+    function chatRenderSource() {
+        if (!els.chatSource) return;
+        let saved = null;
+        try { saved = JSON.parse(localStorage.getItem(chatSourceKey(state.typeId)) || 'null'); } catch (e) { saved = null; }
+        if (!saved || !saved.text) {
+            els.chatSource.hidden = true;
+            return;
+        }
+        els.chatSource.hidden = false;
+        if (els.chatSourceBody) els.chatSourceBody.textContent = saved.text;
+        if (els.chatSourceDate) {
+            const when = saved.at ? new Date(saved.at) : null;
+            els.chatSourceDate.textContent = when && !isNaN(when.getTime())
+                ? '· ' + when.toLocaleString('ru-RU', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })
+                : '';
+        }
+    }
+
+    function chatSetSource(text) {
+        try {
+            localStorage.setItem(chatSourceKey(state.typeId), JSON.stringify({ at: Date.now(), text: text }));
+        } catch (e) { /* ignore */ }
+        chatRenderSource();
+        if (els.chatSource) els.chatSource.open = true;   // свежий текст показываем раскрытым
     }
 
     function setChatCollapsed(collapsed) {
@@ -1393,6 +1436,9 @@
         }
         if (els.btnGetXml) els.btnGetXml.addEventListener('click', chatGetXml);
         if (els.chatClear) els.chatClear.addEventListener('click', chatClearAll);
+        if (els.chatSourceCopy) els.chatSourceCopy.addEventListener('click', () => {
+            copyText(els.chatSourceBody ? els.chatSourceBody.textContent : '');
+        });
         els.btnAiCancel.addEventListener('click', () => {
             if (aiController) {
                 aiController.abort();
@@ -1546,6 +1592,7 @@
             'busyOverlay', 'busyText', 'busyTimer', 'btnAiCancel',
             'chatPanel', 'chatBody', 'chatLog', 'chatForm', 'chatInput', 'chatSend',
             'chatClear', 'chatMode', 'btnGetXml',
+            'chatSource', 'chatSourceBody', 'chatSourceDate', 'chatSourceCopy',
         ].forEach(name => { els[name] = id(name); });
     }
 
