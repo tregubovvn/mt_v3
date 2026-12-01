@@ -1149,9 +1149,11 @@ function buildTextInputAnswer(q, idx, locked) {
     if (q.type === 'shortanswer' || q.type === 'numerical') {
         const hint = document.createElement('div');
         hint.className = 'text-answer-hint';
-        hint.textContent = q.type === 'numerical'
-            ? 'Введите число (можно с запятой и с допуском из задания)'
-            : 'Регистр, лишние пробелы и ё/е не важны';
+        hint.textContent = locked
+            ? 'Ответ зафиксирован после проверки'
+            : (q.type === 'numerical'
+                ? 'Введите число (можно с запятой и с допуском из задания)'
+                : 'Регистр, лишние пробелы и ё/е не важны');
         wrap.appendChild(hint);
     }
     return wrap;
@@ -1164,7 +1166,15 @@ function buildClozeQuestionHtml(q, container) {
     parts.forEach(part => {
         const m = part.match(/^{(?:\.\.\.|\d+):([^{}]+)}$/);
         if (!m) {
-            if (part) container.appendChild(renderTextWithMath(part));
+            if (part) {
+                // Текст вокруг пропусков остаётся в строке, иначе каждое слово
+                // перед пропуском вставало бы отдельным абзацем
+                const rendered = renderTextWithMath(part);
+                const inline = document.createElement('span');
+                inline.className = 'formula-inline';
+                inline.innerHTML = rendered.innerHTML;
+                container.appendChild(inline);
+            }
             return;
         }
         const blank = q.clozeBlanks[bi];
@@ -1338,6 +1348,10 @@ function checkCurrentAnswer() {
             input.classList.remove('correct', 'incorrect');
             input.classList.add(isCorrect ? 'correct' : 'incorrect');
             input.disabled = !(crushMode && !isCorrect);
+            if (input.disabled) {
+                const hint = input.parentElement ? input.parentElement.querySelector('.text-answer-hint') : null;
+                if (hint) hint.textContent = 'Ответ зафиксирован после проверки';
+            }
         }
     } else {
         // Подсветка вариантов (multichoice / truefalse)
