@@ -224,6 +224,42 @@
         .answer-option.correct .answer-letter   { background: var(--success); color: #fff; }
         .answer-option.incorrect .answer-letter { background: var(--danger);  color: #fff; }
 
+        /* ===== Вопросы на ввод: shortanswer / numerical / cloze ===== */
+        .text-answer-wrap { margin: 8px 0 14px; }
+        .text-answer-input {
+            display: block;
+            width: 100%; max-width: 520px;
+            padding: 13px 15px;
+            border: 1.5px solid var(--border); border-radius: 12px;
+            font-size: 15px; font-family: inherit; color: inherit;
+            background: #fff; outline: none; transition: .18s;
+            box-shadow: inset 0 1px 2px rgba(15,23,42,.04);
+        }
+        .text-answer-input::placeholder { color: #9aa3b2; }
+        .text-answer-input:hover:not(:disabled) { border-color: #c7cdd8; }
+        .text-answer-input:focus { border-color: var(--primary); box-shadow: 0 0 0 3px rgba(79,70,229,.14); }
+        .text-answer-input.correct   { border-color: var(--success); background: #ecfdf5; }
+        .text-answer-input.incorrect { border-color: var(--danger);  background: #fef2f2; }
+        .text-answer-input:disabled  { opacity: .85; cursor: not-allowed; background: #f8fafc; }
+        .text-answer-hint { margin-top: 7px; font-size: 12px; color: var(--muted); }
+
+        .cloze-blank { display: inline-flex; align-items: center; margin: 0 3px; vertical-align: middle; }
+        .formula-inline { display: inline; }
+        .formula-inline .formula-container { display: inline; padding: 0; }
+        .cloze-blank select, .cloze-blank input {
+            min-width: 110px; padding: 6px 9px; font-size: 14px;
+            border: 1.5px dashed var(--primary); border-radius: 9px;
+            background: #eef2ff; outline: none; transition: .18s;
+        }
+        .cloze-blank input { min-width: 130px; }
+        .cloze-blank select.correct, .cloze-blank input.correct {
+            border-style: solid; border-color: var(--success); background: #ecfdf5; color: #047857; font-weight: 600;
+        }
+        .cloze-blank select.incorrect, .cloze-blank input.incorrect {
+            border-style: solid; border-color: var(--danger); background: #fef2f2; color: #b91c1c;
+        }
+        .cloze-blank select:disabled, .cloze-blank input:disabled { opacity: .85; cursor: not-allowed; }
+
         /* CrushMode: неверный ответ — лёгкая анимация «ошибки» */
         @keyframes shakeX {
             0%, 100% { transform: translateX(0); }
@@ -638,6 +674,6 @@
 
     <!-- Student Tracker: API встроен в app.js (интеграция напрямую, без внешней загрузки api.js) -->
     <script src="../shared/results.js?v=3"></script>
-    <script src="app.js?v=3"></script>
+    <script src="app.js?v=6"></script>
 </body>
 </html>
