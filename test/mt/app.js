@@ -1138,6 +1138,8 @@ function buildTextInputAnswer(q, idx, locked) {
     }
     input.addEventListener('input', () => {
         userTextAnswers[idx] = input.value;
+        // Новая попытка — убираем старую подсветку проверки
+        input.classList.remove('correct', 'incorrect');
         if (crushMode && crushState === CRUSH_STATE.CORRECT) {
             crushState = CRUSH_STATE.ANSWERING;   // при правке ответ нужно проверить заново
         }
@@ -1189,6 +1191,7 @@ function buildClozeQuestionHtml(q, container) {
                 }
                 if (checked) {
                     const okHere = blank.answers.some(a => a.correct && a.text === sel.value);
+                    sel.classList.remove('correct', 'incorrect');
                     sel.classList.add(okHere ? 'correct' : 'incorrect');
                 }
                 sel.addEventListener('change', () => saveClozeValue(sel, blankIndex));
@@ -1203,6 +1206,7 @@ function buildClozeQuestionHtml(q, container) {
                 if (userClozeAnswers[currentQuestionIndex]?.[bi] != null) inp.value = userClozeAnswers[currentQuestionIndex][bi];
                 if (checked) {
                     const okHere = matchShortAnswer(inp.value, blank.answers);
+                    inp.classList.remove('correct', 'incorrect');
                     inp.classList.add(okHere ? 'correct' : 'incorrect');
                 }
                 inp.addEventListener('input', () => saveClozeValue(inp, blankIndex));
@@ -1324,12 +1328,14 @@ function checkCurrentAnswer() {
             const okHere = b.type === 'MCMS'
                 ? b.answers.some(a => a.correct && a.text === v)
                 : matchShortAnswer(v, b.answers);
+            el.classList.remove('correct', 'incorrect');
             el.classList.add(okHere ? 'correct' : 'incorrect');
             el.disabled = !(crushMode && !isCorrect);
         });
     } else if (q.type === 'shortanswer' || q.type === 'numerical') {
         const input = questionsContainer.querySelector('.text-answer-input');
         if (input) {
+            input.classList.remove('correct', 'incorrect');
             input.classList.add(isCorrect ? 'correct' : 'incorrect');
             input.disabled = !(crushMode && !isCorrect);
         }
